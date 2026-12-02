@@ -3,6 +3,7 @@
     python -m backend.players.run develop   # choices and validation on 2021-2025
     python -m backend.players.run build     # 2021-2026 WAR, grades for 2027, the one 2026 holdout read
     python -m backend.players.run publish   # dry run; writes only with MOMENTUMLMB_DB_WRITES=1
+    python -m backend.players.run form      # refresh form on the published player and prospect cards
 
 `develop` writes artifacts/players/development.json; `build` writes
 artifacts/players/war.parquet, grades.parquet and build.json."""
@@ -201,12 +202,12 @@ def model_details(report: dict) -> dict:
 
 
 def publish_command(write: bool) -> dict:
-    from backend.players import publish
+    from backend.players import form, publish
 
     report = json.loads((OUT / "build.json").read_text())
     war = pd.read_parquet(OUT / "war.parquet")
     grades = pd.read_parquet(OUT / "grades.parquet")
-    rows = publish.rating_rows(war, grades, HOLDOUT_SEASON)
+    rows = publish.rating_rows(war, grades, HOLDOUT_SEASON, form.form(form.plate_appearances(HOLDOUT_SEASON)))
     details = model_details(report)
     info = publish.size_estimate(rows, details)
     if write:
@@ -217,13 +218,17 @@ def publish_command(write: bool) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="backend.players.run")
-    parser.add_argument("command", choices=["develop", "build", "publish"])
+    parser.add_argument("command", choices=["develop", "build", "publish", "form"])
     parser.add_argument("--write", action="store_true", help="publish to Supabase (needs MOMENTUMLMB_DB_WRITES=1)")
     args = parser.parse_args()
     if args.command == "develop":
         print(json.dumps(develop(), indent=1, default=float))
     elif args.command == "build":
         print(json.dumps(build(), indent=1, default=float))
+    elif args.command == "form":
+        from backend.players import form
+
+        print(json.dumps(form.refresh(args.write), indent=1))
     else:
         print(json.dumps(publish_command(args.write), indent=1, default=float))
 

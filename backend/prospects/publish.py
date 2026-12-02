@@ -16,6 +16,7 @@ import pandas as pd
 from sqlalchemy import text
 
 from backend.db import get_engine
+from backend.players import form
 from backend.prospects import evaluate, lines, model, snapshots
 from backend.statsapi.client import get
 
@@ -27,7 +28,7 @@ MODEL_VERSION = "lmb-prospects-v2"
 PUBLISHED_ROLES: tuple[str, ...] = ("H", "P")
 COLUMNS = [
     "snapshot_season", "player_id", "name", "role", "age", "team_id", "team", "level", "mexican_born",
-    "role_rank", "raw_score", "model_version", "scored_at", "details",
+    "role_rank", "raw_score", "model_version", "scored_at", "details", "form",
 ]  # fmt: skip
 HIT_STAT_COLS = ("g", "pa", "ab", "h", "d2", "d3", "hr", "bb", "hbp", "so")
 PIT_STAT_COLS = ("g", "gs", "bf", "outs", "h", "hr", "bb", "hbp", "so")
@@ -165,6 +166,8 @@ def score(today: date) -> pd.DataFrame:
     names = bio.full_name
     teams = _team_names(out.team)
     out["role_rank"] = out.groupby("role").raw_score.rank(ascending=False, method="first").astype(int)
+    # LMB form only: a prospect with no LMB games this season (minor leagues, LMP) has none.
+    out["form"] = form.card_form(out.player, out.role == "P", form.form(form.plate_appearances(season)))
     scored_at = datetime.now(UTC)
     return pd.DataFrame(
         {
@@ -182,6 +185,7 @@ def score(today: date) -> pd.DataFrame:
             "model_version": MODEL_VERSION,
             "scored_at": scored_at,
             "details": out.details,
+            "form": out.form,
         }
     )[COLUMNS].sort_values(["role", "role_rank"])
 

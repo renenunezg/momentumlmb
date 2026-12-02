@@ -31,13 +31,17 @@ RATING_COLUMNS = [
     "grade_lo",
     "grade_hi",
     "proj_war",
+    "form",
 ]
 # Bytes per row in Postgres (tuple header, fixed columns, a ~16 character
 # name) plus the primary key index entry: an estimate for the size check.
 EST_ROW_BYTES = 150
 
 
-def rating_rows(war: pd.DataFrame, grades: pd.DataFrame, season: int) -> pd.DataFrame:
+def rating_rows(war: pd.DataFrame, grades: pd.DataFrame, season: int, form_values: pd.DataFrame) -> pd.DataFrame:
+    """One row per player of `season`, with the card's form (`form.form` rows for the same season)."""
+    from backend.players.form import card_form
+
     p = war[war["season"] == season].copy()
     p["fielding"] = p["fld_zone"] + p["throwing"] + p["fld_p"]
     p["positional"] = p["pos_runs"] + p["league_adj"]
@@ -48,6 +52,7 @@ def rating_rows(war: pd.DataFrame, grades: pd.DataFrame, season: int) -> pd.Data
     )
     p["grade_season"] = season + 1
     p = p.rename(columns={"player": "player_id"})
+    p["form"] = card_form(p["player_id"], p["pos"].isin(["SP", "RP"]), form_values)
     ledger = p[["batting", "baserunning", "fielding", "positional", "pitching", "leverage", "replacement"]].sum(axis=1)
     if not np.allclose(ledger / p["runs_per_win"], p["war"], atol=1e-6):
         raise ValueError("WAR ledger does not add up to WAR")
