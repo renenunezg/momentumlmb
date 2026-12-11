@@ -32,15 +32,19 @@ RATING_COLUMNS = [
     "grade_hi",
     "proj_war",
     "form",
+    "season_stats",
 ]
 # Bytes per row in Postgres (tuple header, fixed columns, a ~16 character
-# name) plus the primary key index entry: an estimate for the size check.
-EST_ROW_BYTES = 150
+# name, the ~200 byte season_stats jsonb) plus the primary key index entry: an
+# estimate for the size check.
+EST_ROW_BYTES = 350
 
 
 def rating_rows(war: pd.DataFrame, grades: pd.DataFrame, season: int, form_values: pd.DataFrame) -> pd.DataFrame:
-    """One row per player of `season`, with the card's form (`form.form` rows for the same season)."""
+    """One row per player of `season`, with the card's form (`form.form` rows for the same season) and season
+    stat line."""
     from backend.players.form import card_form
+    from backend.players.stat_lines import card_lines
 
     p = war[war["season"] == season].copy()
     p["fielding"] = p["fld_zone"] + p["throwing"] + p["fld_p"]
@@ -52,7 +56,9 @@ def rating_rows(war: pd.DataFrame, grades: pd.DataFrame, season: int, form_value
     )
     p["grade_season"] = season + 1
     p = p.rename(columns={"player": "player_id"})
-    p["form"] = card_form(p["player_id"], p["pos"].isin(["SP", "RP"]), form_values)
+    pitcher = p["pos"].isin(["SP", "RP"])
+    p["form"] = card_form(p["player_id"], pitcher, form_values)
+    p["season_stats"] = card_lines(p["player_id"], pitcher, season)
     ledger = p[["batting", "baserunning", "fielding", "positional", "pitching", "leverage", "replacement"]].sum(axis=1)
     if not np.allclose(ledger / p["runs_per_win"], p["war"], atol=1e-6):
         raise ValueError("WAR ledger does not add up to WAR")
